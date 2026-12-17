@@ -377,6 +377,58 @@ When configuring the Google Pay API on your side, the `tokenizationSpecification
 Send the **entire** `paymentMethodData` object — including `type`, `info` and the nested `tokenizationData.token` — as a JSON string. Sending only the inner `token`, an altered structure, or a Base64-encoded value will cause the payment to be rejected.
 </Warning>
 
+### Browser Data for 3DS (Optional)
+
+When the issuer applies 3D Secure, it evaluates the risk of the payment with data from the customer's browser. The Truust-hosted checkout sends this data automatically. With a custom button, Truust has no access to the customer's browser and sends default values instead.
+
+Sending the real browser data is optional, but it gives the issuer better information and can improve the approval rate when 3DS applies. Add a `browserData` object and the customer's IP (`browserIP`) to the same `POST` you send to the `direct_link`:
+
+```bash
+curl -X POST {direct_link} \
+  -H "Content-Type: application/json" \
+  -d '{
+    "google_token": "{payment_method_data}",
+    "browserData": {
+      "browserUserAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) ...",
+      "browserAcceptHeader": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "browserLanguage": "es-ES",
+      "browserColorDepth": "24",
+      "browserScreenHeight": "844",
+      "browserScreenWidth": "390",
+      "browserTZ": "-60",
+      "browserJavaEnabled": "false",
+      "browserJavascriptEnabled": "true"
+    },
+    "browserIP": "203.0.113.25"
+  }'
+```
+
+Every field is optional and sent as a string. Any field you leave out is replaced with a default value.
+
+| Field | How to obtain it in the customer's browser |
+|---|---|
+| `browserUserAgent` | `navigator.userAgent` |
+| `browserAcceptHeader` | The `Accept` header of the customer's browser request to your server |
+| `browserLanguage` | `navigator.language` (e.g. `es-ES`) |
+| `browserColorDepth` | `screen.colorDepth`. Only `1`, `4`, `8`, `15`, `16`, `24`, `32` and `48` are valid; send `24` for any other value (e.g. `30`) |
+| `browserScreenHeight` / `browserScreenWidth` | `screen.height` / `screen.width` |
+| `browserTZ` | `new Date().getTimezoneOffset()` (e.g. `-60` in Spain in winter, `-120` in summer) |
+| `browserJavaEnabled` | `"false"` |
+| `browserJavascriptEnabled` | `"true"` |
+| `browserIP` | The customer's public IP, as seen by your server |
+
+Alternatively, you can send the same fields when creating the order in **Step 1**, inside `metadata[emv3ds]`. Values in `metadata[emv3ds]` take precedence over `browserData` and the defaults:
+
+```bash
+  -d "metadata[emv3ds][browserUserAgent]=Mozilla/5.0 (iPhone; ...)" \
+  -d "metadata[emv3ds][browserLanguage]=es-ES" \
+  -d "metadata[emv3ds][browserIP]=203.0.113.25"
+```
+
+<Note>
+`metadata[emv3ds]` also accepts other EMV 3DS fields. For example, `metadata[emv3ds][threeDSRequestorChallengeInd]=04` asks the issuer to always present the 3DS challenge.
+</Note>
+
 ### Handling the 3DS Authentication Challenge
 
 When you send the `apple_token` / `google_token` to the `direct_link`, the response is the **payin resource**. There are two possible outcomes:
